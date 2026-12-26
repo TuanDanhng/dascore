@@ -20,6 +20,15 @@ from dascore.units import Hz, convert_units, get_unit, m
 from dascore.utils.misc import broadcast_for_index
 
 
+@pytest.fixture(scope="module")
+def large_int_patch():
+    """Return a patch of int16 data which uses much of the integer range."""
+    time = np.arange(1000) / 200
+    data = (-20_000 * np.cos(2 * np.pi * 5 * time)).astype("int16")
+    coords = {"time": time, "distance": [0.0]}
+    return dc.Patch(data=data[:, None], coords=coords, dims=("time", "distance"))
+
+
 class TestPassFilterChecks:
     """Test that bad filter checks raise appropriate errors."""
 
@@ -191,6 +200,12 @@ class TestPassFilter:
         assert out.data.dtype == np.float32
         assert not np.any(pd.isnull(out.data))
 
+    def test_large_integers(self, large_int_patch):
+        """Integer data should not overflow in the padding, see #1914."""
+        expected = large_int_patch.update(data=large_int_patch.data.astype("float64"))
+        out = large_int_patch.pass_filter(time=(1, 10))
+        assert np.allclose(out.data, expected.pass_filter(time=(1, 10)).data)
+
 
 class TestSobelFilter:
     """Simple tests to make sure Sobel filter runs."""
@@ -289,6 +304,12 @@ class TestNotchFilter:
         msg = f"possible filter values are in [0, {nyquist}] you passed {too_high_freq}"
         with pytest.raises(FilterValueError, match=re.escape(msg)):
             random_patch.notch_filter(time=too_high_freq, q=30)
+
+    def test_large_integers(self, large_int_patch):
+        """Integer data should not overflow in the padding, see #1914."""
+        expected = large_int_patch.update(data=large_int_patch.data.astype("float64"))
+        out = large_int_patch.notch_filter(time=5, q=30)
+        assert np.allclose(out.data, expected.notch_filter(time=5, q=30).data)
 
     def test_notch_filter_time_units(self, random_patch):
         """Test notch filter with time dimension and frequency in Hz."""

@@ -101,6 +101,11 @@ def _get_sos(sr, filt_min, filt_max, corners):
     return zpk2sos(z, p, k)
 
 
+def _ints_to_float(data):
+    """Convert integers to floats; scipy's padding overflows for large integers."""
+    return data.astype(np.float64) if data.dtype.kind in "iu" else data
+
+
 @patch_function()
 def pass_filter(
     patch: PatchType, corners: int = 4, zerophase: bool = True, **kwargs
@@ -149,10 +154,11 @@ def pass_filter(
     sos = _get_sos(sr, filt_min, filt_max, corners)
     if patch.data.dtype == np.float32:
         sos = sos.astype(np.float32, copy=False)
+    data = _ints_to_float(patch.data)
     if zerophase:
-        out = sosfiltfilt(sos, patch.data, axis=axis)
+        out = sosfiltfilt(sos, data, axis=axis)
     else:
-        out = sosfilt(sos, patch.data, axis=axis)
+        out = sosfilt(sos, data, axis=axis)
     return patch.new(data=out)
 
 
@@ -315,7 +321,7 @@ def notch_filter(patch: PatchType, q: float, **kwargs) -> PatchType:
     >>> # Apply a notch filter along distance axis to remove 5 m wavelength
     >>> filtered = pa.notch_filter(distance=5 * m, q=30)
     """
-    data = patch.data
+    data = _ints_to_float(patch.data)
     dinfo = get_dim_axis_value(patch, kwargs=kwargs, allow_multiple=True)
     for dim, axis, value in dinfo:
         coord = patch.get_coord(dim)
